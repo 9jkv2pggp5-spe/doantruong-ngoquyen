@@ -151,7 +151,7 @@ const DEF_CLASSES=['10A1','10A2','10A3','10C1','10C2','10C3','10C4','10C5','10C6
 const DEF_CFG={classes:DEF_CLASSES,t3b:2,t3c:1,numBase:'2026-12',numStart:3,levels:{lt50:-2,p50:-1,p75:1,p100:2},docNums:{'2026-09':'01','2026-10':'02','2026-11':'02','2026-12':'03'},secretary:'Nguyễn Thị Du My'};
 let cfg={...DEF_CFG};
 /* Địa chỉ ứng dụng web Google Apps Script (Triển khai > Ứng dụng web), kết thúc bằng /exec */
-const API_URL='';
+const API_URL='https://script.google.com/macros/s/AKfycbwrDR8tfLrTnlKU7UGajI7HlDzmdv0BgaLwy-SurrNDrviNv5ijnsln6D9RYBk9WjM/exec';
 if(!LS.get('ntq_pass','')){LS.set('ntq_acts',[]);LS.set('ntq_cacts',[])}
 let acts=LS.get('ntq_acts',[]),cacts=LS.get('ntq_cacts',[]),viewOnly=LS.get('ntq_role','')!=='edit',offline=false;
 function makeDb(){
