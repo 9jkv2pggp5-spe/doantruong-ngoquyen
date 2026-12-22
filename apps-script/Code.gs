@@ -18,8 +18,20 @@ function role_(p) {
   return '';
 }
 
+function ss_() {
+  let ss = null;
+  try { ss = SpreadsheetApp.getActive(); } catch (e) {}
+  if (ss) return ss;
+  // Dự án Apps Script tạo riêng (không gắn với bảng tính): tự tạo một bảng tính để lưu
+  const p = PropertiesService.getScriptProperties(), id = p.getProperty('ss_id');
+  if (id) return SpreadsheetApp.openById(id);
+  ss = SpreadsheetApp.create('Dữ liệu thi đua Đoàn trường');
+  p.setProperty('ss_id', ss.getId());
+  return ss;
+}
+
 function sheet_(name) {
-  const ss = SpreadsheetApp.getActive();
+  const ss = ss_();
   let s = ss.getSheetByName(name);
   if (!s) { s = ss.insertSheet(name); s.appendRow(['id', 'du_lieu', 'cap_nhat', 'nguoi_sua']); }
   return s;
@@ -67,11 +79,25 @@ function json_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// Mở đường dẫn /exec trên trình duyệt để tự kiểm tra
 function doGet() {
-  return ContentService.createTextOutput('Hệ thống dữ liệu Đoàn trường đang chạy.');
+  const L = ['Hệ thống dữ liệu Đoàn trường đang chạy.'];
+  L.push('Mật khẩu cán bộ: ' + (MAT_KHAU === 'DOI-MAT-KHAU-NAY' ? 'CHƯA ĐẶT (hãy đổi MAT_KHAU)' : 'đã đặt'));
+  L.push('Dữ liệu ban đầu trong mã: ' + (typeof DU_LIEU_BAN_DAU === 'undefined' ? 'KHÔNG CÓ (đang dùng bản Code.gs không kèm dữ liệu)' : DU_LIEU_BAN_DAU.length + ' hoạt động'));
+  try {
+    const ss = ss_();
+    L.push('Bảng tính: ' + ss.getName() + ' — ' + ss.getUrl());
+    const n = ss.getSheetByName('activities');
+    L.push('Số hoạt động đã lưu: ' + (n ? Math.max(0, n.getLastRow() - 1) : 0) + ' (dữ liệu ban đầu được nạp ở lần đăng nhập đầu tiên)');
+  } catch (e) { L.push('LỖI bảng tính: ' + e); }
+  return ContentService.createTextOutput(L.join('\n'));
 }
 
 function doPost(e) {
+  try { return handle_(e); } catch (er) { return json_({ ok: false, error: 'server', msg: 'Lỗi Apps Script: ' + er }); }
+}
+
+function handle_(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (er) { return json_({ ok: false, error: 'bad' }); }
   const r = role_(b.pass);

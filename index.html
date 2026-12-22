@@ -158,8 +158,10 @@ function makeDb(){
   let cache=null;const subs=[],dsubs=[];
   const emit=()=>{subs.forEach(x=>{if(x.dead)return;x.cb({metadata:{fromCache:false},docs:(cache[x.col]||[]).map(d=>({id:d.id,data:()=>d}))})});
     dsubs.forEach(x=>{const[c,id]=x.path.split('/');const d=(cache[c]||[]).find(y=>y.id===id);x.cb({exists:!!d,data:()=>d,metadata:{fromCache:false}})})};
-  const load=async()=>{if(!LS.get('ntq_pass',''))return;try{const j=await post({op:'read'});cache=j.data;if(j.role&&j.role!==LS.get('ntq_role','')){LS.set('ntq_role',j.role);viewOnly=j.role!=='edit';whoUpd()}emit()}catch(e){if(e&&e.code==='invalid_argument'){logout(true);return}if(!cache)subs.forEach(x=>x.err&&x.err({code:'unavailable'}))}};
-  const post=async body=>{const r=await fetch(API_URL,{method:'POST',body:JSON.stringify({...body,pass:LS.get('ntq_pass',''),by:user})});const j=await r.json();if(!j.ok)throw{code:j.error==='pass'?'invalid_argument':j.error==='role'?'role':j.error==='setup'?'setup':'unavailable'};return j};
+  const load=async()=>{if(!LS.get('ntq_pass',''))return;try{const j=await post({op:'read'});cache=j.data;if(j.role&&j.role!==LS.get('ntq_role','')){LS.set('ntq_role',j.role);viewOnly=j.role!=='edit';whoUpd()}emit()}catch(e){if(e&&e.code==='invalid_argument'){logout(true);return}setSync('Lỗi tải dữ liệu: '+((e&&e.msg)||'không rõ'));if(!cache)subs.forEach(x=>x.err&&x.err(e))}};
+  const post=async body=>{let r,t;try{r=await fetch(API_URL,{method:'POST',body:JSON.stringify({...body,pass:LS.get('ntq_pass',''),by:user})});t=await r.text()}catch(e){throw{code:'unavailable',msg:'Không gọi được Apps Script (kiểm tra mục "Người có quyền truy cập: Bất kỳ ai")'}}
+    let j;try{j=JSON.parse(t)}catch(e){throw{code:'unavailable',msg:'Apps Script trả về trang lỗi (HTTP '+r.status+'): '+t.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,160)}}
+    if(!j.ok)throw{code:j.error==='pass'?'invalid_argument':j.error==='role'?'role':j.error==='setup'?'setup':'unavailable',msg:j.msg||j.error};return j};
   load();setInterval(()=>{if(!document.hidden)load()},45000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
   const put=(path,data)=>{const[c,id]=path.split('/');cache=cache||{};const l=(cache[c]||[]).filter(y=>y.id!==id);if(data)l.push({...data,id});cache[c]=l;emit()};
   return{post,reload:load,collection:col=>({onSnapshot:(cb,err)=>{const x={col,cb,err};subs.push(x);if(cache)emit();return()=>{x.dead=1}}}),
@@ -193,7 +195,7 @@ function showLogin(){$('#login').hidden=false;$('#loginName').value=user||'';set
 $('#loginForm').addEventListener('submit',async e=>{e.preventDefault();const v=$('#loginName').value.trim(),pw=$('#loginPass').value;if(!v||!pw)return;
   if(!db){toast(API_URL?'Chưa kết nối được dữ liệu, thử lại sau.':'Trang chưa được kết nối Google Sheets.');return}
   const btn=e.submitter;if(btn)btn.disabled=true;const old=LS.get('ntq_pass','');LS.set('ntq_pass',pw);
-  try{const j=await db.post({op:'check'});LS.set('ntq_role',j.role)}catch(er){LS.set('ntq_pass',old);if(btn)btn.disabled=false;toast(er&&er.code==='invalid_argument'?'Mật khẩu không đúng.':er&&er.code==='setup'?'Quản trị viên chưa đặt mật khẩu trong Google Apps Script.':'Chưa kiểm tra được mật khẩu, thử lại sau.');return}
+  try{const j=await db.post({op:'check'});LS.set('ntq_role',j.role)}catch(er){LS.set('ntq_pass',old);if(btn)btn.disabled=false;toast(er&&er.code==='invalid_argument'?'Mật khẩu không đúng.':er&&er.code==='setup'?'Quản trị viên chưa đặt mật khẩu trong Google Apps Script.':'Lỗi: '+((er&&er.msg)||'chưa kiểm tra được mật khẩu'));setSync('Lỗi: '+((er&&er.msg)||''));return}
   if(btn)btn.disabled=false;user=v;LS.set('ntq_user',v);viewOnly=LS.get('ntq_role','')!=='edit';$('#login').hidden=true;whoUpd();setSync('Đang tải dữ liệu…');db.reload();render();toast(viewOnly?'Xin chào, '+v+' (chế độ xem)':'Xin chào, '+v+' (cán bộ nhập liệu)')});
 function whoUpd(){$('#whoName').textContent=user;$('#whoRole').textContent=viewOnly?'Chế độ xem':'Cán bộ nhập liệu'}
 function logout(expired){LS.set('ntq_pass','');LS.set('ntq_role','');LS.set('ntq_acts',[]);LS.set('ntq_cacts',[]);acts=[];cacts=[];viewOnly=true;render();showLogin();if(expired)toast('Mật khẩu đã đổi, vui lòng đăng nhập lại.')}
@@ -253,7 +255,7 @@ setSync('Đang tải dữ liệu mới nhất…');
 Promise.resolve(API_URL?makeDb():null).then(d=>{
   if(!d){offline=true;setSync('Chưa kết nối Google Sheets');render();return}
   db=d;const tm=setTimeout(()=>setSync('Chưa tải được dữ liệu, đang thử lại…'),10000);
-  db.collection('activities').onSnapshot(s=>{acts=s.docs.map(x=>({...x.data(),id:x.id}));LS.set('ntq_acts',acts);if(!s.metadata.fromCache){clearTimeout(tm);setSync('Đã đồng bộ · '+acts.length+' hoạt động')}render()},e=>{clearTimeout(tm);setSync('Mất kết nối dữ liệu')});
+  db.collection('activities').onSnapshot(s=>{acts=s.docs.map(x=>({...x.data(),id:x.id}));LS.set('ntq_acts',acts);if(!s.metadata.fromCache){clearTimeout(tm);setSync('Đã đồng bộ · '+acts.length+' hoạt động')}render()},e=>{clearTimeout(tm);setSync('Lỗi tải dữ liệu: '+((e&&e.msg)||'mất kết nối'))});
   db.collection('clubacts').onSnapshot(s=>{cacts=s.docs.map(x=>({...x.data(),id:x.id}));LS.set('ntq_cacts',cacts);render()},()=>{});
   db.doc('config/main').onSnapshot(s=>{if(s.exists){cfg=Object.assign({...DEF_CFG},s.data());LS.set('ntq_cfg',cfg);render()}},()=>{});
 }).catch(()=>{offline=true;setSync('Chưa kết nối Google Sheets');render()});
