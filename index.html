@@ -188,7 +188,7 @@ const isLastDay=today.getDate()===lastDay(mkey(today));
 const closed=k=>k<mkey(today)||(k===mkey(today)&&isLastDay);
 const grade=c=>c.slice(0,2);
 
-function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),2600)}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),Math.max(2600,t.length*70))}
 
 /* ---------- Đăng nhập ---------- */
 function showLogin(){$('#login').hidden=false;$('#loginName').value=user||'';setTimeout(()=>$('#loginName').focus(),50)}
@@ -242,14 +242,15 @@ function lastClosed(){const k=mkey(today);if(isLastDay)return k;const d=new Date
 
 /* ---------- Dữ liệu dùng chung ---------- */
 function setSync(t){$('#sync').textContent=t}
+function errMsg(e,what){return e&&e.code==='role'?'Mật khẩu của bạn chỉ có quyền xem.':e&&e.code==='invalid_argument'?'Mật khẩu đã đổi, vui lòng đăng nhập lại.':what+': '+((e&&(e.msg||e.message))||'lỗi không rõ')}
 async function saveAct(a){
-  if(db){try{await db.doc('activities/'+a.id).set(a)}catch(e){toast(e&&e.code==='role'?'Mật khẩu của bạn chỉ có quyền xem.':e&&e.code==='invalid_argument'?'Mật khẩu đã đổi, vui lòng đăng nhập lại.':'Chưa lưu được, vui lòng thử lại.');return false}}
+  if(db){try{await db.doc('activities/'+a.id).set(a)}catch(e){toast(errMsg(e,'Chưa lưu được'));return false}}
   else{acts=acts.filter(x=>x.id!==a.id).concat(a);LS.set('ntq_acts',acts)}
   const i=acts.findIndex(x=>x.id===a.id);if(i<0)acts.push(a);else acts[i]=a;render();return true}
 async function delAct(id){
-  if(db){try{await db.doc('activities/'+id).delete()}catch(e){toast('Chưa xoá được.');return}}
+  if(db){try{await db.doc('activities/'+id).delete()}catch(e){toast(errMsg(e,'Chưa xoá được'));return}}
   acts=acts.filter(x=>x.id!==id);if(!db)LS.set('ntq_acts',acts);render()}
-async function saveCfg(c){cfg=c;LS.set('ntq_cfg',c);if(db){try{await db.doc('config/main').set(c)}catch(e){toast('Chưa lưu được cài đặt.')}}render()}
+async function saveCfg(c){cfg=c;LS.set('ntq_cfg',c);if(db){try{await db.doc('config/main').set(c)}catch(e){toast(errMsg(e,'Chưa lưu được cài đặt'))}}render()}
 cfg=Object.assign(cfg,LS.get('ntq_cfg',{}));
 setSync('Đang tải dữ liệu mới nhất…');
 Promise.resolve(API_URL?makeDb():null).then(d=>{
@@ -394,9 +395,9 @@ function settingsM(){
     if(!cl.length){toast('Cần ít nhất một chi đoàn');return}saveCfg({...cfg,classes:cl,levels:Object.fromEntries([...document.querySelectorAll('[data-lvs]')].map(x=>[x.dataset.lvs,+x.value||0])),docNums:Object.fromEntries([...Object.entries(cfg.docNums||{}),...[...document.querySelectorAll('[data-dn]')].filter(x=>x.dataset.dirty||(cfg.docNums||{})[x.dataset.dn]).map(x=>[x.dataset.dn,pad(+x.value||1)])]),secretary:$('#sbt').value.trim()});closeM();toast('Đã lưu cài đặt')})}
 
 /* ---------- Hoạt động chi đoàn nhập tay ---------- */
-async function saveC(x){if(db){try{await db.doc('clubacts/'+x.id).set(x)}catch(e){toast(e&&e.code==='role'?'Mật khẩu của bạn chỉ có quyền xem.':e&&e.code==='invalid_argument'?'Mật khẩu đã đổi, vui lòng đăng nhập lại.':'Chưa lưu được, vui lòng thử lại.');return false}}
+async function saveC(x){if(db){try{await db.doc('clubacts/'+x.id).set(x)}catch(e){toast(errMsg(e,'Chưa lưu được'));return false}}
   const i=cacts.findIndex(y=>y.id===x.id);if(i<0)cacts.push(x);else cacts[i]=x;if(!db)LS.set('ntq_cacts',cacts);render();return true}
-async function delC(id){if(db){try{await db.doc('clubacts/'+id).delete()}catch(e){toast('Chưa xoá được.');return false}}cacts=cacts.filter(x=>x.id!==id);if(!db)LS.set('ntq_cacts',cacts);render();return true}
+async function delC(id){if(db){try{await db.doc('clubacts/'+id).delete()}catch(e){toast(errMsg(e,'Chưa xoá được'));return false}}cacts=cacts.filter(x=>x.id!==id);if(!db)LS.set('ntq_cacts',cacts);render();return true}
 function twoStep(b,fn){if(b.dataset.sure){b.disabled=true;fn()}else{b.dataset.sure=1;const t=b.textContent;b.textContent='Bấm lần nữa để xoá';b.style.background='var(--cr)';b.style.color='#fff';setTimeout(()=>{if(b.isConnected&&!b.disabled){delete b.dataset.sure;b.textContent=t;b.style.background='';b.style.color='var(--cr)'}},4000)}}
 function cFormM(x,back){
   const isNew=!x;x=x||{id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:'',date:todayStr,classes:[],level:'p100'};
